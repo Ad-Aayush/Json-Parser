@@ -1,6 +1,8 @@
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <variant>
@@ -21,7 +23,7 @@ struct Object {
   std::unordered_map<std::string, Value> members;
 };
 
-int findNextIndex(std::string &str, int curr) {
+int findNextIndex(const std::string &str, int curr) {
   for (; curr < str.size(); curr++) {
     if (str[curr] != ' ' && str[curr] != '\n' && str[curr] != '\t') {
       return curr;
@@ -30,7 +32,7 @@ int findNextIndex(std::string &str, int curr) {
   return curr;
 }
 
-int findValEnd(std::string &str, int curr) {
+int findValEnd(const std::string &str, int curr) {
   for (; curr < str.size(); curr++) {
     if (str[curr] == ' ' || str[curr] == '\n' || str[curr] == '\t' ||
         str[curr] == ',' || str[curr] == '}') {
@@ -40,7 +42,7 @@ int findValEnd(std::string &str, int curr) {
   return curr;
 }
 
-std::optional<Object> parseObj(std::string &str) {
+std::optional<Object> parseObj(const std::string &str) {
   Object obj;
 
   // must start with a {
@@ -97,8 +99,15 @@ std::optional<Object> parseObj(std::string &str) {
 }
 
 int main() {
-  std::string inp = "{\"key\" : 42, \"key2 \"   : 420   }";
-  std::optional<Object> parsedObj = parseObj(inp);
+  std::ifstream in("inp.txt");
+  if (!in) {
+    std::cerr << "Failed to open inp.txt\n";
+    return 1;
+  }
+  std::ostringstream ss;
+  ss << in.rdbuf();
+
+  std::optional<Object> parsedObj = parseObj(ss.str());
 
   if (parsedObj.has_value()) {
     std::cout << "Success\n";
