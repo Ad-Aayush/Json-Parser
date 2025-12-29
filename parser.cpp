@@ -23,10 +23,12 @@ struct Object {
   std::unordered_map<std::string, Value> members;
 };
 
+bool is_ws(char c) { return c == ' ' || c == '\n' || c == '\t' || c == '\r'; }
+
 int findNextIndex(const std::string &str, int curr) {
   int sz = str.size();
   for (; curr < sz; curr++) {
-    if (str[curr] != ' ' && str[curr] != '\n' && str[curr] != '\t') {
+    if (!is_ws(str[curr])) {
       return curr;
     }
   }
@@ -36,8 +38,7 @@ int findNextIndex(const std::string &str, int curr) {
 int findValEnd(const std::string &str, int curr) {
   int sz = str.size();
   for (; curr < sz; curr++) {
-    if (str[curr] == ' ' || str[curr] == '\n' || str[curr] == '\t' ||
-        str[curr] == ',' || str[curr] == '}') {
+    if (is_ws(str[curr]) || str[curr] == ',' || str[curr] == '}') {
       return curr;
     }
   }
@@ -47,6 +48,11 @@ int findValEnd(const std::string &str, int curr) {
 std::pair<std::optional<double>, int> parseNum(const std::string &str,
                                                int index = 0) {
   std::string parsedStr;
+  int sz = str.size();
+  if (index >= sz) {
+    LOG("Incomplete structure");
+    return {std::nullopt, index};
+  }
   int endIndex = findValEnd(str, index);
 
   // Optional -
@@ -56,7 +62,8 @@ std::pair<std::optional<double>, int> parseNum(const std::string &str,
 
   // Integer part
   std::string integerPart;
-  for (; index < endIndex && isdigit(str[index]); index++) {
+  for (; index < endIndex && (str[index] >= '0' && str[index] <= '9');
+       index++) {
     integerPart += str[index];
   }
   if (integerPart.size() == 0 ||
@@ -70,7 +77,8 @@ std::pair<std::optional<double>, int> parseNum(const std::string &str,
   if (index < endIndex && str[index] == '.') {
     parsedStr += str[index++];
     std::string decimalPart;
-    for (; index < endIndex && isdigit(str[index]); index++) {
+    for (; index < endIndex && (str[index] >= '0' && str[index] <= '9');
+         index++) {
       decimalPart += str[index];
     }
     if (decimalPart.size() == 0) {
@@ -89,7 +97,8 @@ std::pair<std::optional<double>, int> parseNum(const std::string &str,
       parsedStr += str[index++];
     }
     std::string expNumber;
-    for (; index < endIndex && isdigit(str[index]); index++) {
+    for (; index < endIndex && (str[index] >= '0' && str[index] <= '9');
+         index++) {
       expNumber += str[index];
     }
     if (expNumber.size() == 0) {
@@ -111,12 +120,16 @@ std::pair<std::optional<double>, int> parseNum(const std::string &str,
 std::pair<std::optional<std::string>, int> parseStr(const std::string &str,
                                                     int index = 0) {
   std::string parsedStr;
+  int sz = str.size();
+  if (index >= sz) {
+    LOG("Incomplete structure");
+    return {std::nullopt, index};
+  }
 
   if (str[index++] != '"') {
     LOG("String must be enclosed in \"");
     return {std::nullopt, index};
   }
-  int sz = str.size();
   for (; index < sz && str[index] != '"'; index++) {
     parsedStr += str[index];
   }
@@ -132,18 +145,26 @@ std::pair<std::optional<std::string>, int> parseStr(const std::string &str,
 std::pair<std::optional<Value>, int> parseValue(const std::string &str,
                                                 int index = 0) {
   Value val;
+  int sz = str.size();
+  if (index >= sz) {
+    LOG("Incomplete structure");
+    return {std::nullopt, index};
+  }
   if (str[index] == '{') { // Object
     auto [maybeObj, endIndex] = parseObj(str, index);
-    if (maybeObj.has_value()) {
-      val = *maybeObj;
-      index = endIndex;
+    if (!maybeObj.has_value()) {
+      return {std::nullopt, index};
     }
+    val = *maybeObj;
+    index = endIndex;
+
   } else if (str[index] == '"') { // String
     auto [maybeStr, endIndex] = parseStr(str, index);
-    if (maybeStr.has_value()) {
-      val = *maybeStr;
-      index = endIndex;
+    if (!maybeStr.has_value()) {
+      return {std::nullopt, index};
     }
+    val = *maybeStr;
+    index = endIndex;
   } else {
     int endIndex = findValEnd(str, index);
     std::string valStr = str.substr(index, endIndex - index);
@@ -158,10 +179,10 @@ std::pair<std::optional<Value>, int> parseValue(const std::string &str,
       val = false;
       index = endIndex;
     } else {
-      auto [maybeNum, _] = parseNum(str, index);
+      auto [maybeNum, numEndIndex] = parseNum(str, index);
       if (maybeNum.has_value()) {
         val = *maybeNum;
-        index = endIndex;
+        index = numEndIndex;
       } else {
         LOG("Tried to parse as double but failed...");
         return {std::nullopt, index};
@@ -174,10 +195,11 @@ std::pair<std::optional<Value>, int> parseValue(const std::string &str,
 std::pair<std::optional<Object>, int> parseObj(const std::string &str,
                                                int index = 0) {
   Object obj;
+  int sz = str.size();
 
   // must start with a {
   index = findNextIndex(str, index);
-  if (str[index++] != '{') {
+  if (index >= sz || str[index++] != '{') {
     LOG("Object must start with a {");
     return {std::nullopt, index};
   }
@@ -187,6 +209,10 @@ std::pair<std::optional<Object>, int> parseObj(const std::string &str,
   // get the key-value pairs
   while (true) {
     index = findNextIndex(str, index);
+    if (index >= sz) {
+      LOG("Incomplete structure");
+      return {std::nullopt, index};
+    }
     if (str[index] == '}' && isEmpty) {
       break;
     }
@@ -202,6 +228,10 @@ std::pair<std::optional<Object>, int> parseObj(const std::string &str,
 
     // key ':' value
     index = findNextIndex(str, index);
+    if (index >= sz) {
+      LOG("Incomplete structure");
+      return {std::nullopt, index};
+    }
     if (str[index++] != ':') {
       LOG("Key and Value must be separated by :");
       return {std::nullopt, index};
@@ -209,6 +239,10 @@ std::pair<std::optional<Object>, int> parseObj(const std::string &str,
 
     // value
     index = findNextIndex(str, index);
+    if (index >= sz) {
+      LOG("Incomplete structure");
+      return {std::nullopt, index};
+    }
     auto [maybeValue, valueEndIndex] = parseValue(str, index);
     if (!maybeValue.has_value()) {
       return {std::nullopt, index};
@@ -219,6 +253,10 @@ std::pair<std::optional<Object>, int> parseObj(const std::string &str,
 
     // if next char is , continue the loop, else exit
     index = findNextIndex(str, index);
+    if (index >= sz) {
+      LOG("Incomplete structure");
+      return {std::nullopt, index};
+    }
     if (str[index] != ',') {
       break;
     } else {
@@ -226,7 +264,7 @@ std::pair<std::optional<Object>, int> parseObj(const std::string &str,
     }
   }
 
-  if (str[index++] != '}') {
+  if (index >= sz || str[index++] != '}') {
     LOG("Object must end with a }");
     return {std::nullopt, index};
   }
@@ -243,7 +281,7 @@ std::pair<std::optional<Object>, int> parseStrAsObj(const std::string &str) {
   }
 
   for (; index < sz; ++index) {
-    if (str[index] != ' ' && str[index] != '\n' && str[index] != '\t') {
+    if (!is_ws(str[index])) {
       return {std::nullopt, index};
     }
   }
