@@ -44,6 +44,70 @@ int findValEnd(const std::string &str, int curr) {
   return curr;
 }
 
+std::pair<std::optional<double>, int> parseNum(const std::string &str,
+                                               int index = 0) {
+  std::string parsedStr;
+  int endIndex = findValEnd(str, index);
+
+  // Optional -
+  if (str[index] == '-') {
+    parsedStr += str[index++];
+  }
+
+  // Integer part
+  std::string integerPart;
+  for (; index < endIndex && isdigit(str[index]); index++) {
+    integerPart += str[index];
+  }
+  if (integerPart.size() == 0 ||
+      (integerPart[0] == '0' && integerPart.size() != 1)) {
+    LOG("Number must have an integer part without leading zeros.");
+    return {std::nullopt, index};
+  }
+  parsedStr += integerPart;
+
+  // Optional decimal part
+  if (index < endIndex && str[index] == '.') {
+    parsedStr += str[index++];
+    std::string decimalPart;
+    for (; index < endIndex && isdigit(str[index]); index++) {
+      decimalPart += str[index];
+    }
+    if (decimalPart.size() == 0) {
+      LOG("There must be some number after decimal point.");
+      return {std::nullopt, index};
+    }
+    parsedStr += decimalPart;
+  }
+
+  // Optional Exponent
+  if (index < endIndex && (str[index] == 'e' || str[index] == 'E')) {
+    parsedStr += str[index++];
+
+    // Optional Sign
+    if (index < endIndex && (str[index] == '+' || str[index] == '-')) {
+      parsedStr += str[index++];
+    }
+    std::string expNumber;
+    for (; index < endIndex && isdigit(str[index]); index++) {
+      expNumber += str[index];
+    }
+    if (expNumber.size() == 0) {
+      LOG("There must be some number after exponent.");
+      return {std::nullopt, index};
+    }
+    parsedStr += expNumber;
+  }
+
+  if (index != endIndex) {
+    LOG("Invalid Characters ahead of number.");
+    LOG(str[index]);
+    return {std::nullopt, index};
+  }
+
+  return {std::stod(parsedStr), index};
+}
+
 std::pair<std::optional<std::string>, int> parseStr(const std::string &str,
                                                     int index = 0) {
   std::string parsedStr;
@@ -94,10 +158,11 @@ std::pair<std::optional<Value>, int> parseValue(const std::string &str,
       val = false;
       index = endIndex;
     } else {
-      try {
-        val = std::stod(valStr);
+      auto [maybeNum, _] = parseNum(str, index);
+      if (maybeNum.has_value()) {
+        val = *maybeNum;
         index = endIndex;
-      } catch (...) {
+      } else {
         LOG("Tried to parse as double but failed...");
         return {std::nullopt, index};
       }
